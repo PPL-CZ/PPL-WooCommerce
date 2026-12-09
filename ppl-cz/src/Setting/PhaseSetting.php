@@ -7,6 +7,9 @@ class PhaseSetting
 {
     public static function setPhase($key, $watch, $orderState)
     {
+        // nastavení od uživatele je rozhodnutí o fázi, automatické sledování ho už nepřepíše
+        self::markPhaseSeen($key);
+
         if ($watch || $orderState) {
             add_option(pplcz_create_name("watch_phases_{$key}"), !!$watch) || update_option(pplcz_create_name("watch_phases_{$key}"), !!$watch);
             add_option(pplcz_create_name("watch_phases_{$key}_orderState"), $orderState) || update_option(pplcz_create_name("watch_phases_{$key}_orderState"), $orderState);
@@ -23,26 +26,79 @@ class PhaseSetting
     }
 
 
-    public static function getPhaseTitles()
+    /**
+     * Fáze, které plugin zná odjakživa, jejich sledování si nastavuje uživatel
+     */
+    const BASE_PHASES = [
+        "Order" => "Objednávka",
+        "InTransport" => "V přepravě",
+        "Delivering" => "Na cestě",
+        "PickupPoint" => "Na výdejním místě",
+        "Delivered" => "Doručeno",
+        "Returning"=> "Na cestě zpět odesílateli",
+        "BackToSender" => "Vráceno odesílateli",
+        "Canceled" => "Zrušeno",
+        "Deleted" => "Zrušeno"
+    ];
+
+    private static $phaseTitles = null;
+
+    /**
+     * Základní fáze, fáze z číselníku API a fáze zjištěné ze sledování, české názvy mají přednost
+     *
+     * @param bool $refresh znovu načíst (a při PPLCZ_REFRESH obnovit číselník z API)
+     */
+    public static function getPhaseTitles($refresh = false)
     {
-        return include __DIR__ . '/../config/shipment_phases.php';
+        if (!$refresh && self::$phaseTitles !== null)
+            return self::$phaseTitles;
+
+        $phases = self::BASE_PHASES;
+
+        $apiPhases = include __DIR__ . '/../config/shipment_phases.php';
+        foreach ($apiPhases as $code => $name) {
+            if (!isset($phases[$code]))
+                $phases[$code] = $name ?: $code;
+        }
+
+        $unknownPhases = get_option(pplcz_create_name("shipment_phases_unknown")) ?: [];
+        foreach ($unknownPhases as $code => $name) {
+            if (!isset($phases[$code]))
+                $phases[$code] = $code;
+        }
+
+        return self::$phaseTitles = $phases;
     }
 
     /**
-     * Fáze, kterou ještě neznáme, si uložíme. Je sledovaná, aby se zásilka dál synchronizovala,
-     * a nemění stav objednávky, dokud si to uživatel nenastaví.
+     * Fázi mimo základní si zapamatujeme jako už viděnou
+     *
+     * @return bool true, pokud ji vidíme poprvé
+     */
+    private static function markPhaseSeen($code)
+    {
+        if (!$code || array_key_exists($code, self::BASE_PHASES))
+            return false;
+
+        $name = pplcz_create_name("shipment_phases_unknown");
+        $seenPhases = get_option($name) ?: [];
+        if (array_key_exists($code, $seenPhases))
+            return false;
+
+        $seenPhases[$code] = $code;
+        add_option($name, $seenPhases) || update_option($name, $seenPhases);
+        self::$phaseTitles = null;
+        return true;
+    }
+
+    /**
+     * Fázi, kterou vidíme ve sledování poprvé (a není mezi základními ani ji uživatel nenastavil), zapneme ke sledování,
+     * aby se zásilka dál synchronizovala. I když je v číselníku API. Stav objednávky nemění, dokud si to uživatel nenastaví.
      */
     public static function addUnknownPhase($code)
     {
-        if (!$code || array_key_exists($code, self::getPhaseTitles()))
-            return;
-
-        $name = pplcz_create_name("shipment_phases_unknown");
-        $unknownPhases = get_option($name) ?: [];
-        $unknownPhases[$code] = $code;
-        add_option($name, $unknownPhases) || update_option($name, $unknownPhases);
-
-        self::setPhase($code, true, null);
+        if (self::markPhaseSeen($code))
+            self::setPhase($code, true, null);
     }
 
     public static function getPhases()

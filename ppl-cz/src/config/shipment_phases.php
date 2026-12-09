@@ -1,22 +1,9 @@
 <?php
 defined("WPINC") or die();
 
-
+// fáze z číselníku PPL API
 return call_user_func(function() {
 
-    $phases = [
-        "Order" => "Objednávka",
-        "InTransport" => "V přepravě",
-        "Delivering" => "Na cestě",
-        "PickupPoint" => "Na výdejním místě",
-        "Delivered" => "Doručeno",
-        "Returning"=> "Na cestě zpět odesílateli",
-        "BackToSender" => "Vráceno odesílateli",
-        "Canceled" => "Zrušeno",
-        "Deleted" => "Zrušeno"
-    ];
-
-    // fáze z číselníku PPL API, české názvy výše mají přednost
     $apiPhases = get_transient(pplcz_create_name("shipment_phases"));
 
     if (!is_array($apiPhases) || defined("PPLCZ_REFRESH"))
@@ -26,7 +13,7 @@ return call_user_func(function() {
             $cpl = new \PPLCZ\Admin\CPLOperation();
             $loaded = $cpl->getShipmentPhases();
         }
-        catch (Exception $ex)
+        catch (\Throwable $ex)
         {
         }
 
@@ -41,13 +28,5 @@ return call_user_func(function() {
         }
     }
 
-    // fáze, které přišly ze sledování zásilek a nebyly v číselníku
-    $unknownPhases = get_option(pplcz_create_name("shipment_phases_unknown")) ?: [];
-
-    foreach (array_merge($apiPhases, $unknownPhases) as $code => $name) {
-        if (!isset($phases[$code]))
-            $phases[$code] = $name ?: $code;
-    }
-
-    return $phases;
+    return $apiPhases;
 });

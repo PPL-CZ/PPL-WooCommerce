@@ -340,6 +340,13 @@ class ShipmentBatchV1Controller extends  PPLRestController
         }
 
         $shipments = ShipmentData::read_batch_shipments($batchData->get_id());
+
+        // do dávky se zamčenými zásilkami nic nepřidáme, jinak by se přidaly a pořadí by selhalo
+        foreach ($shipments as $shipment) {
+            if ($shipment->get_lock())
+                return self::lock_conflict_response($batchData->get_id());
+        }
+
         $added = false;
         foreach ($data->getItems() as $key => $item) {
             if ($item->getShipmentId())

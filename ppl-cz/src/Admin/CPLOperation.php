@@ -716,7 +716,7 @@ class CPLOperation
         $sender->setPhone($collection->get_telephone());
         $sender->setContact($collection->get_contact());
 
-        $address = require_once  __DIR__ . '/../config/collection_address.php';
+        $address = require __DIR__ . '/../config/collection_address.php';
 
         $sender->setCity($address['city']);
         $sender->setZipCode($address['zip']);
@@ -760,7 +760,7 @@ class CPLOperation
             return [];
         }
 
-        $statuses = require_once __DIR__ . '/../config/statuses.php';
+        $statuses = require __DIR__ . '/../config/statuses.php';
 
         list($client, $configuration) = $this->createClientAndConfiguration();
 
@@ -871,16 +871,21 @@ class CPLOperation
                         $phases = reset($phases);
                         if ($phases)
                         {
-                            $has_state = $order->get_meta("_" . pplcz_create_name("_change_status"));
+                            // seznam už zpracovaných fází, starší verze ukládaly jen jeden (cílový) stav objednávky
+                            $processed = $order->get_meta("_" . pplcz_create_name("_change_status"));
+                            $processed = is_array($processed) ? $processed : ($processed ? [$processed] : []);
+                            $isProcessed = in_array($phases->getCode(), $processed, true)
+                                || in_array($phases->getOrderState(), $processed, true);
                             // uzavřenou objednávku už nevracíme zpět
                             $closed = in_array($order->get_status(), ["completed", "cancelled", "refunded"], true);
-                            if ($has_state !== $phases->getCode() && $phases->getOrderState() && !$closed)
+                            if (!$isProcessed && $phases->getOrderState() && !$closed)
                             {
                                 if ($order->get_status() !== $phases->getOrderState())
                                 {
                                     $order->set_status($phases->getOrderState());
                                 }
-                                $order->add_meta_data("_" . pplcz_create_name("_change_status"),  $phases->getCode(), true);
+                                $processed[] = $phases->getCode();
+                                $order->update_meta_data("_" . pplcz_create_name("_change_status"), $processed);
                                 $order->save();
                             }
                         }
