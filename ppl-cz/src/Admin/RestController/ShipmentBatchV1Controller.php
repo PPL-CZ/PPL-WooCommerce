@@ -11,7 +11,9 @@ use PPLCZ\Model\Model\ShipmentWithAdditionalModel;
 use PPLCZ\Setting\PrintSetting;
 use PPLCZCPL\Model\EpsApiInfrastructureWebApiModelProblemJsonModel;
 use PPLCZ\Admin\CPLOperation;
+use PPLCZ\Data\PackageData;
 use PPLCZ\Data\ShipmentData;
+use PPLCZ\Error\ShipmentLockException;
 use PPLCZ\Admin\Errors;
 use PPLCZ\Admin\RestResponse\RestResponse400;
 use PPLCZ\Model\Model\CreateShipmentLabelBatchModel;
@@ -88,6 +90,12 @@ class ShipmentBatchV1Controller extends  PPLRestController
         register_rest_route($this->namespace, "/" . $this->base . "/(?P<id>\d+)/shipment", [
             "methods" => \WP_REST_Server::EDITABLE,
             "callback" => [$this, "add_shipment_to_batch"],
+            "permission_callback"=>[$this, "check_permission"],
+        ]);
+
+        register_rest_route($this->namespace, "/" . $this->base . "/(?P<id>\d+)/unlock", [
+            "methods" => \WP_REST_Server::EDITABLE,
+            "callback" => [$this, "unlock_batch"],
             "permission_callback"=>[$this, "check_permission"],
         ]);
 
@@ -212,12 +220,83 @@ class ShipmentBatchV1Controller extends  PPLRestController
     }
 
 
+    /**
+     * Přeřazení zásilek v dávce, při chybě vrací odpověď s chybou pro admin
+     */
+    private function try_reorder_batch_shipments($batchId, $shipmentIds)
+    {
+        try {
+            ShipmentData::reorder_batch_shipments($batchId, $shipmentIds);
+        }
+        catch (ShipmentLockException $ex)
+        {
+            pplcz_exception_handler($ex, true);
+            return self::lock_conflict_response($batchId);
+        }
+        catch (\Exception $ex)
+        {
+            pplcz_exception_handler($ex, true);
+            return new WP_REST_Response($ex->getMessage(), 500);
+        }
+        return null;
+    }
+
+    private static function lock_conflict_response($batchId)
+    {
+        $unlockable = !!self::get_unsent_locked_shipments($batchId);
+        return new WP_REST_Response([
+            "message" => $unlockable
+                ? "Dávka obsahuje uzamčené zásilky, které se do PPL neodeslaly. Můžete je odemknout a objednat znovu."
+                : "Dávka obsahuje už odeslané (uzamčené) zásilky. Obnovte stránku.",
+            "unlockable" => $unlockable,
+        ], 409);
+    }
+
+    /**
+     * Uzamčené zásilky dávky, která se do PPL nedostala - dávka ani žádná její zásilka nemá ID dávky v PPL
+     * a žádný balík nemá číslo zásilky. Jen takové zásilky lze odemknout a objednat znovu.
+     *
+     * @return ShipmentData[]
+     */
+    private static function get_unsent_locked_shipments($batchId)
+    {
+        $batch = new BatchData($batchId);
+        if (!$batch->get_id() || $batch->get_remote_batch_id())
+            return [];
+
+        $locked = [];
+        foreach (ShipmentData::read_batch_shipments($batch->get_id()) as $shipment) {
+            if ($shipment->get_batch_id())
+                return [];
+            foreach ($shipment->get_package_ids() as $package_id) {
+                if ((new PackageData($package_id))->get_shipment_number())
+                    return [];
+            }
+            if ($shipment->get_lock())
+                $locked[] = $shipment;
+        }
+        return $locked;
+    }
+
+    public function unlock_batch(\WP_REST_Request $request)
+    {
+        $unlocked = [];
+        foreach (self::get_unsent_locked_shipments($request->get_param("id")) as $shipment) {
+            $shipment->unlock_unsent();
+            $unlocked[] = $shipment->get_id();
+        }
+
+        return new WP_REST_Response(["unlocked" => $unlocked]);
+    }
+
     public function reorder(\WP_REST_Request $request )
     {
         $id = $request->get_param('id');
         $shipments = $request->get_json_params();
 
-        ShipmentData::reorder_batch_shipments($id, $shipments);
+        $error = $this->try_reorder_batch_shipments($id, $shipments);
+        if ($error)
+            return $error;
 
         $rest = new WP_REST_Response();
         $rest->set_status(204);
@@ -261,6 +340,13 @@ class ShipmentBatchV1Controller extends  PPLRestController
         }
 
         $shipments = ShipmentData::read_batch_shipments($batchData->get_id());
+
+        // do dávky se zamčenými zásilkami nic nepřidáme, jinak by se přidaly a pořadí by selhalo
+        foreach ($shipments as $shipment) {
+            if ($shipment->get_lock())
+                return self::lock_conflict_response($batchData->get_id());
+        }
+
         $added = false;
         foreach ($data->getItems() as $key => $item) {
             if ($item->getShipmentId())
@@ -295,9 +381,11 @@ class ShipmentBatchV1Controller extends  PPLRestController
             }
         }
 
-        ShipmentData::reorder_batch_shipments($batchData->get_id(), array_map(function ($item) {
+        $error = $this->try_reorder_batch_shipments($batchData->get_id(), array_map(function ($item) {
             return $item->get_id();
         }, $shipments));
+        if ($error)
+            return $error;
 
         $resp = new \WP_REST_Response();
 
@@ -447,7 +535,9 @@ class ShipmentBatchV1Controller extends  PPLRestController
             }
         }
 
-        ShipmentData::reorder_batch_shipments($batch->get_id(), array_values($output));
+        $error = $this->try_reorder_batch_shipments($batch->get_id(), array_values($output));
+        if ($error)
+            return $error;
 
         $model = new PrepareShipmentBatchReturnModel();
         $model->setShipmentId($output);
@@ -460,6 +550,11 @@ class ShipmentBatchV1Controller extends  PPLRestController
     public function refresh_labels(\WP_REST_Request $request)
     {
         $id = $request->get_param("id");
+
+        // dávka se do PPL neodeslala, není na co čekat
+        if (self::get_unsent_locked_shipments($id))
+            return self::lock_conflict_response($id);
+
         $data = $request->get_json_params();
         /**
          * @var ShipmentLabelRefreshBatchModel $data
@@ -474,7 +569,7 @@ class ShipmentBatchV1Controller extends  PPLRestController
             $batchs[] = $shipmentData->get_batch_id();
         }
 
-        $batchs = array_unique($batchs);
+        $batchs = array_unique(array_filter($batchs));
         $ids = [];
         $operations = new CPLOperation();
         $operations->loadingShipmentNumbers($batchs);

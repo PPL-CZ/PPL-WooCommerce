@@ -58,7 +58,8 @@ const Package = (props: {
           }}
         >
           <List component="nav">
-            {props.package.phase === "Order" || props.package.phase === "None" || !props.package.phase?.trim() ? (
+            {props.package.phase === "Order" ||
+            ((props.package.phase === "None" || !props.package.phase?.trim()) && !props.package.phaseLabel) ? (
               <ListItemButton
                 onClick={e => {
                   cancelShipment.mutate({

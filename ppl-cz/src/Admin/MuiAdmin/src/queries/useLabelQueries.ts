@@ -1,5 +1,6 @@
 import { baseConnectionUrl } from "../connection";
 import { components } from "../schema";
+import { createResponseError } from "./types";
 
 type PrepareShipmentBatchItemModel = components["schemas"]["PrepareShipmentBatchItemModel"];
 type PrepareShipmentBatchReturnModel = components["schemas"]["PrepareShipmentBatchReturnModel"];
@@ -35,7 +36,7 @@ export const fetchPrepareShipments = async (
     return { status: 400, errors };
   }
 
-  throw new Error("Problém s přípravou zásilek");
+  throw await createResponseError(response, "Problém s přípravou zásilek");
 };
 
 /**
@@ -110,6 +111,8 @@ export const fetchRefreshLabels = async (
     const data = await response.json();
     return { status: 200, data };
   }
+
+  if (response.status === 409) throw await createResponseError(response, "Dávka obsahuje uzamčené zásilky");
 
   return { status: response.status };
 };

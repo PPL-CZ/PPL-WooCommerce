@@ -103,3 +103,10 @@
 - # 1.1.3
 - oprava chování mapy při zobrazení na mobilu při překryvu ovládacími prvky UI
 - úprava stranky mapy
+- # 1.1.4
+- událost zásilky bez fáze už neoznačí zásilku jako zrušenou, zásilka zůstává aktivní (fáze None) a dál se synchronizuje
+- fáze zásilek se načítají z číselníku PPL API, nově zjištěná fáze ze sledování (i z číselníku) se uloží a při prvním výskytu zapne její sledování
+- oprava chyby 500 na děkovné stránce s neexistujícím číslem objednávky
+- změna stavu objednávky podle fáze zásilky se provede jen jednou a nevrací uzavřené objednávky (dokončené, zrušené, vrácené) zpět
+- oprava chyby 500 při opakované přípravě, změně pořadí nebo přidání zásilek do uzamčené dávky, chyba se zobrazí v administraci a do uzamčené dávky se zásilky nepřidají
+- možnost odemknout zásilky dávky, která se do PPL neodeslala, a objednat je znovu

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import Dialog from "@mui/material/Dialog";
@@ -15,6 +16,8 @@ import Typography from "@mui/material/Typography";
 import CloseIcon from "@mui/icons-material/Close";
 import { formatDate } from "date-fns";
 import { useAddShipments, useBatchs } from "../../../queries/useBatchQueries";
+import { ResponseErrorException } from "../../../queries/types";
+import { UnlockBatch } from "../LabelShipmentsForm/UnlockBatch";
 import { components } from "../../../schema";
 
 type BatchModel = components["schemas"]["BatchModel"];
@@ -29,6 +32,8 @@ export const SelectBatchForm = ({ onContinue, items }: SelectBatchFormProps) => 
   const { data: freeBatches, isLoading } = useBatchs(true);
   const [selectedBatch, setSelectedBatch] = useState<BatchModel | null>(null);
   const [saving, setSaving] = useState(false);
+  // chyba přidání, u dávky s neodeslanými uzamčenými zásilkami i ID dávky k odemčení
+  const [error, setError] = useState<{ message: string; unlockBatchId?: string } | null>(null);
   const addShipments = useAddShipments();
 
   useEffect(() => {
@@ -39,8 +44,27 @@ export const SelectBatchForm = ({ onContinue, items }: SelectBatchFormProps) => 
     }
   }, [freeBatches, isLoading]);
 
+  const showError = (e: unknown, batchId?: string) => {
+    setError({
+      message: e instanceof Error && e.message ? e.message : "Nepodařilo se přidat zásilky do dávky",
+      unlockBatchId: batchId && e instanceof ResponseErrorException && e.unlockable ? batchId : undefined,
+    });
+  };
+
+  const errorAlert = error ? (
+    <Alert
+      severity="error"
+      action={
+        error.unlockBatchId ? <UnlockBatch batchId={error.unlockBatchId} onUnlocked={() => setError(null)} /> : null
+      }
+    >
+      {error.message}
+    </Alert>
+  ) : null;
+
   const handleGoToBatch = async (batchId?: string) => {
       setSaving(true);
+      setError(null);
     try {
       const id = await addShipments.mutateAsync({
         batchId,
@@ -50,6 +74,8 @@ export const SelectBatchForm = ({ onContinue, items }: SelectBatchFormProps) => 
       const a = document.createElement("a");
       a.href = "?page=pplcz_options&#/batch/" + id;
       document.location = a.href;
+    } catch (e) {
+      showError(e, batchId);
     } finally {
       setSaving(false);
     }
@@ -57,12 +83,15 @@ export const SelectBatchForm = ({ onContinue, items }: SelectBatchFormProps) => 
 
   const handleStayOnPage = async (batchId?: string) => {
       setSaving(true);
+      setError(null);
     try {
       await addShipments.mutateAsync({
         batchId,
         items,
       });
       onContinue?.();
+    } catch (e) {
+      showError(e, batchId);
     } finally {
       setSaving(false);
     }
@@ -110,6 +139,7 @@ export const SelectBatchForm = ({ onContinue, items }: SelectBatchFormProps) => 
           </IconButton>
         </DialogTitle>
         <DialogContent>
+          {errorAlert}
           <List>
             {freeBatches!.map(batch => (
               <ListItem
@@ -189,6 +219,7 @@ export const SelectBatchForm = ({ onContinue, items }: SelectBatchFormProps) => 
         </DialogTitle>
       )}
       <DialogContent>
+        {errorAlert}
         {selectedBatch && (
           <>
             <DialogContentText>Byla nalezena pouze jedna volná dávka:</DialogContentText>

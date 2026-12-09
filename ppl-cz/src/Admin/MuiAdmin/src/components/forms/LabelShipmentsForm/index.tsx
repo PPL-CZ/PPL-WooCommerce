@@ -11,6 +11,7 @@ import { useLabelCreationProcess } from "./hooks/useLabelCreationProcess";
 import { LabelCreationStepper } from "./LabelCreationStepper";
 import { PrintFormatSelector } from "./PrintFormatSelector";
 import { ShipmentsTable } from "./ShipmentsTable";
+import { UnlockBatch } from "./UnlockBatch";
 import { CreteLabelShipmentItems } from "./types";
 
 type ShipmentWithAdditionalModel = components["schemas"]["ShipmentWithAdditionalModel"];
@@ -145,6 +146,11 @@ export const LabelShipmentForm = (props: {
           <LabelCreationStepper
               step={labelCreationProcess.step}
               errorMessage={labelCreationProcess.errorMessage}
+              errorAction={
+                labelCreationProcess.unlockable ? (
+                  <UnlockBatch batchId={props.batchId} onUnlocked={labelCreationProcess.onUnlocked} />
+                ) : null
+              }
               message={labelCreationProcess.message}
               printUrl={printUrl}
           />

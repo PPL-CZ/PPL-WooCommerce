@@ -156,7 +156,7 @@ class CollectionV1Controller extends PPLRestController
 
     public function get_address(\WP_REST_Request $request)
     {
-        $address = require_once __DIR__ . '/../../config/collection_address.php';
+        $address = require __DIR__ . '/../../config/collection_address.php';
         $response = new \WP_REST_Response();
 
         if (!$address) {

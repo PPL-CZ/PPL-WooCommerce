@@ -66,8 +66,8 @@ class BlockOrderConfirmation extends ShippingAddress {
         $container = Package::container();
         new BlockOrderConfirmation( $container->get( AssetApi::class ), $container->get( AssetDataRegistry::class ), new IntegrationRegistry() );
         $order_id = absint( get_query_var( 'order-received' ) );
-        if($order_id) {
-            $order = wc_get_order( $order_id );
+        $order = $order_id ? wc_get_order( $order_id ) : null;
+        if($order instanceof \WC_Order) {
             $cartData = self::getOrderCartData($order);
             if ($cartData && $cartData->getParcelData())
                 add_filter('render_block_data', [self::class, "update_block"], 100, 3);

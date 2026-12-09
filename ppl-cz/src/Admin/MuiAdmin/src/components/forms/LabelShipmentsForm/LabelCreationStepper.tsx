@@ -3,15 +3,17 @@ import Box from "@mui/material/Box";
 import Step from "@mui/material/Step";
 import StepLabel from "@mui/material/StepLabel";
 import Stepper from "@mui/material/Stepper";
+import { ReactNode } from "react";
 
 interface LabelCreationStepperProps {
   step: number;
   errorMessage: string;
+  errorAction?: ReactNode;
   message: string;
   printUrl: URL | null;
 }
 
-export const LabelCreationStepper = ({ step, errorMessage, message, printUrl }: LabelCreationStepperProps) => {
+export const LabelCreationStepper = ({ step, errorMessage, errorAction, message, printUrl }: LabelCreationStepperProps) => {
   if (printUrl) return null;
 
   return (
@@ -31,7 +33,7 @@ export const LabelCreationStepper = ({ step, errorMessage, message, printUrl }: 
           </Stepper>
         </Box>
       ) : null}
-      {errorMessage ? <Alert severity="warning">{errorMessage.split(/\r?\n/g).reduce((acc, item,i) => {
+      {errorMessage ? <Alert severity="warning" action={errorAction}>{errorMessage.split(/\r?\n/g).reduce((acc, item,i) => {
         if (acc.length)
           acc.push(<br key={'br-' + i}/>)
         acc.push(item);

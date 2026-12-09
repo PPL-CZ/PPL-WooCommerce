@@ -121,7 +121,7 @@ const Item = (props: {
       } else {
         props.move(newPosition, props.position);
         const ids = getValues("items").map(x => `${x.shipment.id}`);
-        reorderShipmentInBatch.mutateAsync({
+        reorderShipmentInBatch.mutate({
           shipment_id: ids,
         });
         props.setFlashId(null);

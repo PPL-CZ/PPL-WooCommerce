@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { baseConnectionUrl } from "../connection";
+import { createResponseError } from "./types";
 
 import { components } from "../schema";
 
@@ -96,7 +97,7 @@ export const useReorderShipmentInBatch = (batchId: string) => {
     mutationKey: ["batchs-reorder-" + batchId],
     mutationFn: async (variables: { shipment_id: (string | number)[] }) => {
       const baseUrl = baseConnectionUrl();
-      await fetch(`${baseUrl.url}/ppl-cz/v1/shipment/batch/${batchId}/reorder`, {
+      const response = await fetch(`${baseUrl.url}/ppl-cz/v1/shipment/batch/${batchId}/reorder`, {
         method: "PUT",
         headers: {
           "X-WP-nonce": baseUrl.nonce,
@@ -104,8 +105,10 @@ export const useReorderShipmentInBatch = (batchId: string) => {
         },
         body: JSON.stringify(variables.shipment_id),
       });
+      if (!response.ok)
+        throw await createResponseError(response, "Nepodařilo se změnit pořadí zásilek");
     },
-    onSuccess: (data, error, context) => {
+    onSettled: () => {
       queryClient.invalidateQueries({ queryKey: ["batchs-" + batchId] });
     },
   });
@@ -187,7 +190,7 @@ export const useAddShipments = () => {
       const baseUrl = baseConnectionUrl();
       const url = `${baseUrl.url}/ppl-cz/v1/shipment/batch/${batchId}/shipment`;
 
-      await fetch(url, {
+      const response = await fetch(url, {
         method: "PUT",
         headers: {
           "X-WP-nonce": baseUrl.nonce,
@@ -195,11 +198,41 @@ export const useAddShipments = () => {
         },
         body: JSON.stringify(items),
       });
+      if (!response.ok)
+        throw await createResponseError(response, "Nepodařilo se přidat zásilky do dávky");
 
       return batchId;
     },
     onSuccess: (data, error, context) => {
       queryClient.invalidateQueries({ queryKey: ["batchs-" + data] });
     },
+  });
+};
+
+/**
+ * Odemknutí uzamčených zásilek dávky, která se do PPL neodeslala
+ */
+export const useUnlockBatch = (batchId: string) => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationKey: ["batchs-unlock-" + batchId],
+    mutationFn: async () => {
+      const baseUrl = baseConnectionUrl();
+      const response = await fetch(`${baseUrl.url}/ppl-cz/v1/shipment/batch/${batchId}/unlock`, {
+        method: "POST",
+        headers: {
+          "X-WP-nonce": baseUrl.nonce,
+        },
+      });
+      if (!response.ok) throw await createResponseError(response, "Nepodařilo se odemknout zásilky");
+      return (await response.json()) as { unlocked: number[] };
+    },
+    onSuccess: () => {
+      // chyby přeřazení kvůli zámku už neplatí
+      const mutationCache = queryClient.getMutationCache();
+      mutationCache.findAll({ mutationKey: ["batchs-reorder-" + batchId] }).forEach(x => mutationCache.remove(x));
+    },
+    // počkat na načtení odemčené dávky, než se formulář odemkne
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ["batchs-" + batchId] }),
   });
 };
