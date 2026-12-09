@@ -4,7 +4,7 @@
 
 namespace PPLCZ\Data;
 
-use Automattic\Jetpack\IdentityCrisis\Exception;
+use PPLCZ\Error\ShipmentLockException;
 
 defined("WPINC") or die();
 
@@ -166,7 +166,7 @@ class ShipmentDataStore extends PPLDataStore implements ShipmentDataStoreInterfa
         {
             $shipments[$key] = new ShipmentData($shipment);
             if ($shipments[$key]->get_lock())
-                throw new Exception('lock');
+                throw new ShipmentLockException("Zásilka $shipment je uzamčená, nelze změnit pořadí zásilek v dávce");
         }
 
         $pad = 5;

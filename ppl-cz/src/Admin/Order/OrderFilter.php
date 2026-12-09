@@ -154,7 +154,7 @@ class OrderFilter {
                     break;
                 case 'print':
                     if (strpos($sql['where'], 'pplczpack') === false) {
-                        $sql['where'] .= " AND {$wpdb->prefix}wc_orders.id in (select wc_order_id  from {$wpdb->prefix}pplcz_package pplczpack where phase = 'Order' or phase = 'None') ";
+                        $sql['where'] .= " AND {$wpdb->prefix}wc_orders.id in (select wc_order_id  from {$wpdb->prefix}pplcz_package pplczpack where phase = 'Order' or phase = 'None' and (phase_label is null or phase_label = '')) ";
                     }
                     break;
             }

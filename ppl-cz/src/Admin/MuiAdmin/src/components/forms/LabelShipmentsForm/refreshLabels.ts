@@ -4,6 +4,7 @@ import { fetchRefreshLabels } from "../../../queries/useLabelQueries";
 import { CreteLabelShipmentItems } from "./types";
 import {makePrintUrl} from "../../../connection";
 import {components} from "../../../schema";
+import { ResponseErrorException } from "../../../queries/types";
 
 type RefreshShipmentBatchReturnModel = components["schemas"]["RefreshShipmentBatchReturnModel"];
 
@@ -45,6 +46,7 @@ export const refreshLabels = async (
       });
     }
   } catch (e) {
+    if (e instanceof ResponseErrorException) throw e;
     return null;
   }
 };

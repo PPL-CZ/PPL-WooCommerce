@@ -217,7 +217,7 @@ foreach ($shipments as $key => $shipment):
         </td>
         <td style="vertical-align: middle;  line-height: 2.5em">
             <?php if ($package->getLabelId()):?>
-                <?php if ($package->getPhase() === "None" || $package->getPhase() === "Order"): ?>
+                <?php if (($package->getPhase() === "None" && !$package->getPhaseLabel()) || $package->getPhase() === "Order"): ?>
                 <a id="pplcz-order-panel-anchor-href-<?php echo esc_html($addId) ?>"  target="_blank" href="<?php echo esc_html(pplcz_get_download_pdf($shipment->getBatchRemoteId(), $shipment->getId(), $package->getId(), $shipment->getPrintState() ?: $selectedPrint)); ?>" class="button pplcz-label-download">
                     <span style="position: relative; top: 5px" class="dashicons dashicons-printer"></span>
                 </a>

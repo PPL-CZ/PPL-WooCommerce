@@ -796,7 +796,7 @@ class CPLOperation
             });
             if ($lastEvent) {
                 $returnData[$shipmentNumber] = [
-                    'phase' => $lastEvent->getPhase() === null ? "Canceled" : $lastEvent->getPhase(),
+                    'phase' => $lastEvent->getPhase(),
                     'name' => $lastEvent->getName(),
                     "code" => $lastEvent->getCode(),
                     "status"=> $lastEvent->getStatusId(),
@@ -818,9 +818,12 @@ class CPLOperation
             }) as $key => $package) {
                 unset($db[$key]);
 
+                // událost bez fáze = neznámá fáze, zásilka je dál aktivní a musí se synchronizovat
                 $phase = $data['phase'];
                 if ($phase === null)
-                    $phase = 'Canceled';
+                    $phase = 'None';
+                else
+                    PhaseSetting::addUnknownPhase($phase);
                 $status = $data['status'];
 
                 /**
@@ -869,13 +872,15 @@ class CPLOperation
                         if ($phases)
                         {
                             $has_state = $order->get_meta("_" . pplcz_create_name("_change_status"));
-                            if ($has_state !== $phases->getCode() && $phases->getOrderState())
+                            // uzavřenou objednávku už nevracíme zpět
+                            $closed = in_array($order->get_status(), ["completed", "cancelled", "refunded"], true);
+                            if ($has_state !== $phases->getCode() && $phases->getOrderState() && !$closed)
                             {
                                 if ($order->get_status() !== $phases->getOrderState())
                                 {
                                     $order->set_status($phases->getOrderState());
                                 }
-                                $order->add_meta_data("_" . pplcz_create_name("_change_status"),  $phases->getOrderState(), true);
+                                $order->add_meta_data("_" . pplcz_create_name("_change_status"),  $phases->getCode(), true);
                                 $order->save();
                             }
                         }

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { UseFormClearErrors, UseFormGetValues, UseFormSetError, UseFormSetValue } from "react-hook-form";
 import { useRefreshBatch } from "../../../../queries/useBatchQueries";
+import { ResponseErrorException } from "../../../../queries/types";
 import { CreteLabelShipmentItems } from "../types";
 import createLabels from "../createLabels";
 import prepareShipments from "../prepareShipments";
@@ -30,6 +31,7 @@ export const useLabelCreationProcess = ({
   const [locked, setLocked] = useState(false);
   const [url, setUrl] = useState<URL | null>(null);
   const [errorMessage, setErrorMessage] = useState("");
+  const [unlockable, setUnlockable] = useState(false);
   const [message, setMessage] = useState("");
 
   const refreshBatch = useRefreshBatch(batchId);
@@ -41,6 +43,7 @@ export const useLabelCreationProcess = ({
 
       clearErrors();
       setErrorMessage("");
+      setUnlockable(false);
 
       (async () => {
         if (create) {
@@ -61,10 +64,14 @@ export const useLabelCreationProcess = ({
               return;
             }
           } catch (e) {
-            setErrorMessage("Neočekávaný problém");
+            setErrorMessage(e instanceof Error && e.message ? e.message : "Neočekávaný problém");
+            setUnlockable(e instanceof ResponseErrorException && e.unlockable);
             setMessage("");
             setCreate(false);
             setLocked(false);
+            try {
+              await refreshBatch();
+            } catch (e) {}
             return;
           }
 
@@ -135,6 +142,15 @@ export const useLabelCreationProcess = ({
             }
             onRefresh?.(values.map(x => x?.shipment.orderId || 0).filter(x => !!x));
           } catch (e) {
+            if (e instanceof ResponseErrorException && e.unlockable) {
+              // locked zůstává, jinak by se čekání na etikety spustilo znovu
+              setErrorMessage(e.message);
+              setUnlockable(true);
+              setMessage("");
+              setStep(-1);
+              setCreate(false);
+              return;
+            }
             onRefresh?.(values.map(x => x?.shipment.orderId || 0).filter(x => !!x));
             setErrorMessage("Při získávání skupinového tisku došlo k chybě");
             setMessage("");
@@ -152,6 +168,13 @@ export const useLabelCreationProcess = ({
     locked,
     url,
     errorMessage,
+    unlockable,
+    onUnlocked: () => {
+      setErrorMessage("");
+      setUnlockable(false);
+      setStep(-1);
+      setLocked(false);
+    },
     message,
     setCreate,
     setLocked,

@@ -23,9 +23,31 @@ class PhaseSetting
     }
 
 
+    public static function getPhaseTitles()
+    {
+        return include __DIR__ . '/../config/shipment_phases.php';
+    }
+
+    /**
+     * Fáze, kterou ještě neznáme, si uložíme. Je sledovaná, aby se zásilka dál synchronizovala,
+     * a nemění stav objednávky, dokud si to uživatel nenastaví.
+     */
+    public static function addUnknownPhase($code)
+    {
+        if (!$code || array_key_exists($code, self::getPhaseTitles()))
+            return;
+
+        $name = pplcz_create_name("shipment_phases_unknown");
+        $unknownPhases = get_option($name) ?: [];
+        $unknownPhases[$code] = $code;
+        add_option($name, $unknownPhases) || update_option($name, $unknownPhases);
+
+        self::setPhase($code, true, null);
+    }
+
     public static function getPhases()
     {
-        $phases = include __DIR__ . '/../config/shipment_phases.php';
+        $phases = self::getPhaseTitles();
         unset($phases['Deleted']);
 
         $phases = array_map(function ($item, $key) {

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import Dialog from "@mui/material/Dialog";
@@ -29,6 +30,7 @@ export const SelectBatchForm = ({ onContinue, items }: SelectBatchFormProps) => 
   const { data: freeBatches, isLoading } = useBatchs(true);
   const [selectedBatch, setSelectedBatch] = useState<BatchModel | null>(null);
   const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
   const addShipments = useAddShipments();
 
   useEffect(() => {
@@ -41,6 +43,7 @@ export const SelectBatchForm = ({ onContinue, items }: SelectBatchFormProps) => 
 
   const handleGoToBatch = async (batchId?: string) => {
       setSaving(true);
+      setError("");
     try {
       const id = await addShipments.mutateAsync({
         batchId,
@@ -50,6 +53,8 @@ export const SelectBatchForm = ({ onContinue, items }: SelectBatchFormProps) => 
       const a = document.createElement("a");
       a.href = "?page=pplcz_options&#/batch/" + id;
       document.location = a.href;
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Nepodařilo se přidat zásilky do dávky");
     } finally {
       setSaving(false);
     }
@@ -57,12 +62,15 @@ export const SelectBatchForm = ({ onContinue, items }: SelectBatchFormProps) => 
 
   const handleStayOnPage = async (batchId?: string) => {
       setSaving(true);
+      setError("");
     try {
       await addShipments.mutateAsync({
         batchId,
         items,
       });
       onContinue?.();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Nepodařilo se přidat zásilky do dávky");
     } finally {
       setSaving(false);
     }
@@ -110,6 +118,7 @@ export const SelectBatchForm = ({ onContinue, items }: SelectBatchFormProps) => 
           </IconButton>
         </DialogTitle>
         <DialogContent>
+          {error ? <Alert severity="error">{error}</Alert> : null}
           <List>
             {freeBatches!.map(batch => (
               <ListItem
@@ -189,6 +198,7 @@ export const SelectBatchForm = ({ onContinue, items }: SelectBatchFormProps) => 
         </DialogTitle>
       )}
       <DialogContent>
+        {error ? <Alert severity="error">{error}</Alert> : null}
         {selectedBatch && (
           <>
             <DialogContentText>Byla nalezena pouze jedna volná dávka:</DialogContentText>

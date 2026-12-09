@@ -294,6 +294,33 @@ class ShipmentData extends PPLData implements ShipmentDataInterface
         }
     }
 
+    /**
+     * Odemknutí zásilky, která se do PPL neodeslala (nemá číslo zásilky ani ID dávky), aby šla objednat znovu.
+     */
+    public function unlock_unsent()
+    {
+        $this->hard_lock = true;
+        $this->set_lock(false);
+        $this->set_import_state("None");
+        $this->set_import_errors(null);
+
+        foreach ($this->get_package_ids() as $package_id) {
+            $package = new PackageData($package_id);
+            $package->hard_lock = true;
+            $package->set_lock(false);
+            $package->set_label_id(null);
+            $package->set_import_error(null);
+            $package->set_import_error_code(null);
+            $package->save();
+        }
+
+        $address = new AddressData($this->get_recipient_address_id());
+        $address->hard_lock = true;
+        $address->set_lock(false);
+        $address->save();
+        $this->save();
+    }
+
     public function unlock()
     {
         /**

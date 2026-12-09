@@ -13,7 +13,7 @@ $shipmentPhase = [
     "Canceled" => "Zrušeno",
     "Deleted" => "Zrušeno"
     //"Canceled" => "Zrušeno"
-];
+] + \PPLCZ\Setting\PhaseSetting::getPhaseTitles();
 
 $forLabels = [];
 
@@ -69,11 +69,15 @@ foreach ($shipments as $key => $shipment) {
     <?php foreach ($shipment->getPackages() as $package):?>
         <div style="white-space: nowrap;">
             <?php if ($package->getShipmentNumber()): ?><a href="https://www.ppl.cz/vyhledat-zasilku?shipmentId=<?php echo esc_html($package->getShipmentNumber())?>" target="_blank"><?php echo esc_html($package->getShipmentNumber()) ?></a><?php endif; ?>&nbsp;
-            <?php if ($package->getLabelId() && in_array($package->getPhase(), ["Order", "None"])):?>
+            <?php if ($package->getLabelId() && ($package->getPhase() === "Order" || $package->getPhase() === "None" && !$package->getPhaseLabel())):?>
                 <a target="_blank" href="<?php echo esc_html(pplcz_get_download_pdf($shipment->getBatchRemoteId(), $shipment->getId(), $package->getId())) ?>" class="dashicons dashicons-printer"></a>
             <?php endif; ?>
             <?php if ($package->isInitialized("phaseLabel")): ?>
+            <?php if ($package->getPhase() === "None" && $package->getPhaseLabel()): ?>
+            <?php echo esc_html($package->getPhaseLabel()); ?>
+            <?php else: ?>
             <?php echo esc_html(isset($shipmentPhase[$package->getPhase()]) ? $shipmentPhase[$package->getPhase()] : $package->getPhase()); ?>
+            <?php endif; ?>
             <?php endif; ?>
         </div>
     <?php endforeach;?>
